@@ -5,89 +5,114 @@
 
 The following files were used as context for generating this wiki page:
 
-- [CHANGELOG.md](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md)
-- [package-lock.json](https://github.com/reeper316099/Classpad/blob/main/package-lock.json)
-- [package.json](https://github.com/reeper316099/Classpad/blob/main/package.json)
-- [packages/grades/src/index.ts](https://github.com/reeper316099/Classpad/blob/main/packages/grades/src/index.ts)
-- [packages/jsonstore/src/store.ts](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts)
-- [packages/server/src/api.test.ts](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/api.test.ts)
-- [packages/server/src/app.ts](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts)
+- [README.md](https://github.com/reeper316099/Classpad/blob/main/README.md)
+- [cmd/classpad-server/main.go](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server/main.go)
+- [docs/ARCHITECTURE.md](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md)
+- [docs/go-port/README.md](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md)
+- [internal/server/core.go](https://github.com/reeper316099/Classpad/blob/main/internal/server/core.go)
+- [internal/server/server_test.go](https://github.com/reeper316099/Classpad/blob/main/internal/server/server_test.go)
+- [internal/server/testdata/api-golden.json.gz](https://github.com/reeper316099/Classpad/blob/main/internal/server/testdata/api-golden.json.gz)
+- [packages/grades/FROZEN.md](https://github.com/reeper316099/Classpad/blob/main/packages/grades/FROZEN.md)
+- [packages/shared/src/ids.ts](https://github.com/reeper316099/Classpad/blob/main/packages/shared/src/ids.ts)
+- [scripts/api-parity.mjs](https://github.com/reeper316099/Classpad/blob/main/scripts/api-parity.mjs)
 
 </details>
 
 
 
-This wiki page provides technical definitions for Classpad-specific architectural terms, data structures, subsystem states, and configuration flags. Each entry points directly to the underlying code implementations within the monorepo.
+This wiki page provides technical definitions for Classpad-specific architectural terms, data structures, subsystem states, and runtime configuration flags. Each entry points directly to the underlying code implementations within the monorepo.
 
-## Core Architecture & Persistence
+---
+
+## 1. Architecture & Persistence Terms
 
 ### local-first
 An architectural pattern where user data resides exclusively on the local machine within a designated data directory (`CLASSPAD_DATA_DIR`), operating entirely offline without relying on remote servers, external user accounts, or cloud synchronization.
-- Sources: `[CHANGELOG.md:40-42](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L40-L42)`, `[package.json:31-31](https://github.com/reeper316099/Classpad/blob/main/package.json#L31-L31)`
+- Sources: [README.md:3-5](https://github.com/reeper316099/Classpad/blob/main/README.md#L3-L5), [docs/ARCHITECTURE.md:3-4](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L4)
 
-### JsonStore
-The foundational persistence abstraction located in `packages/jsonstore` that handles atomic file I/O, directory creation, read/write locking, path resolution, and event broadcasting for all JSON and Markdown data files.
-- Sources: `[packages/jsonstore/src/store.ts:43-66](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts#L43-L66)`
+### Wails 3
+The desktop application shell framework used to wrap the Go backend and React frontend into a single native binary using the operating system's native web view.
+- Sources: [docs/go-port/README.md:3-5](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L3-L5), [docs/ARCHITECTURE.md:3-7](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L7)
 
-### KeyedMutex
-A concurrency control mechanism (`KeyedMutex`) implemented within `packages/jsonstore` that serializes asynchronous read and write operations on a per-file or per-key basis, preventing race conditions during concurrent updates.
-- Sources: `[packages/jsonstore/src/store.ts:45-45](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts#L45-L45)`, `[packages/jsonstore/src/store.ts:104-123](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts#L104-L123)`
+### WebView2 / WebKitGTK
+The native system web view runtimes utilized by Wails across platforms (WebView2 on Windows, WebKit on macOS, WebKitGTK on Linux) to render the React UI without bundling a heavy Chromium instance.
+- Sources: [docs/go-port/README.md:4-5](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L4-L5)
+
+### in-process API
+The execution model where the Go HTTP API (`net/http`) runs inside the same process as the Wails shell, bypassing network port bindings entirely and routing web view requests directly to internal handlers.
+- Sources: [docs/go-port/README.md:10-10](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L10), [docs/go-port/README.md:54-56](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L54-L56)
+
+### frozen package
+A reference TypeScript implementation (such as [packages/jsonstore](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore), [packages/grades](https://github.com/reeper316099/Classpad/blob/main/packages/grades), [packages/importers](https://github.com/reeper316099/Classpad/blob/main/packages/importers), and [packages/server](https://github.com/reeper316099/Classpad/blob/main/packages/server)) that has been completely ported to Go, preserved strictly as a read-only behavioral specification checked via automated parity harnesses.
+- Sources: [docs/go-port/README.md:63-64](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L63-L64), [packages/grades/FROZEN.md:1-8](https://github.com/reeper316099/Classpad/blob/main/packages/grades/FROZEN.md#L1-L8)
+
+### JsonStore envelope
+An encrypted data container format that encapsulates ciphertexts along with metadata required for AES-256-GCM decryption when the database is unlocked.
+- Sources: [docs/go-port/README.md:27-29](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L27-L29)
 
 ### quarantine
-An error-recovery state triggered by `JsonStore` when a file fails strict validation or schema parsing; corrupted or malformed files are moved into an isolated quarantine path to protect the active database state.
-- Sources: `[packages/jsonstore/src/store.ts:33-38](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts#L33-L38)`
+An error-recovery state triggered by [internal/jsonstore](https://github.com/reeper316099/Classpad/blob/main/internal/jsonstore) when a file fails strict validation or schema parsing; corrupted or malformed files are moved into an isolated quarantine path to protect active state.
+- Sources: [docs/ARCHITECTURE.md:26-26](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L26)
 
-### envelope
-An encrypted data container format identified by `isEnvelope()`, storing encrypted ciphertext along with metadata required for AES-256-GCM decryption when the database is unlocked.
-- Sources: `[packages/jsonstore/src/store.ts:116-122](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts#L116-L122), [packages/jsonstore/src/crypto.ts:1-20](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/crypto.ts#L1-L20)`
+### KeyedMutex
+A concurrency control mechanism that serializes asynchronous read and write operations on a per-file or per-key basis, preventing race conditions during concurrent updates.
+- Sources: [docs/ARCHITECTURE.md:26-26](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L26)
 
 ---
-### Diagram: Natural Language Space to Code Entity Space (Persistence Layer)
+### Diagram: Natural Language Space to Code Entity Space (Persistence & Architecture)
 
 ```mermaid
 graph TD
     subgraph NaturalLanguage["Natural Language Space"]
         LF["Local-First Storage"]
-        JS["JsonStore Engine"]
-        KM["Keyed Mutex"]
+        WAILS["Wails 3 Shell"]
+        JSE["JsonStore Envelope"]
         Q["Quarantine State"]
-        E["Encryption Envelope"]
+        KM["Keyed Mutex"]
     end
 
     subgraph CodeEntity["Code Entity Space"]
-        CLI["packages/jsonstore/src/store.ts:JsonStore"]
-        MUT["packages/jsonstore/src/mutex.ts:KeyedMutex"]
-        ENV["packages/jsonstore/src/crypto.ts:isEnvelope"]
-        ERR["packages/jsonstore/src/errors.ts:StoreError"]
+        CLI["cmd/classpad/main.go"]
+        STORE["internal/jsonstore/store.go"]
+        CRYPTO["internal/jsonstore/crypto.go"]
+        API["internal/server/server.go"]
     end
 
-    LF --> CLI
-    JS --> CLI
-    KM --> MUT
-    Q --> ERR
-    E --> ENV
+    LF --> STORE
+    WAILS --> CLI
+    JSE --> CRYPTO
+    Q --> STORE
+    KM --> STORE
 ```
-- Sources: `[packages/jsonstore/src/store.ts:43-122](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/store.ts#L43-L122), [packages/jsonstore/src/crypto.ts:1-20](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore/src/crypto.ts#L1-L20)`
+Sources: [docs/go-port/README.md:3-11](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L3-L11), [docs/ARCHITECTURE.md:3-18](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L18)
 
 ---
 
-## Security & Network Subsystems
+## 2. Security & Runtime Subsystems
 
 ### per-launch token
-A cryptographically secure random token (`randomBytes(24).toString('hex')`) generated dynamically each time the Fastify API server boots up, required as a Bearer token for all `/api/v1` HTTP requests to prevent unauthorized cross-origin access.
-- Sources: `[packages/server/src/app.ts:128-130](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L128-L130)`
+A cryptographically secure random token generated dynamically each time the server boots up, required as a Bearer token for all `/api/v1` HTTP requests to prevent unauthorized cross-origin access.
+- Sources: [cmd/classpad-server/main.go:48-48](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server/main.go#L48), [docs/go-port/README.md:55-56](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L55-L56)
 
 ### DNS-rebinding guard
-An incoming request security middleware in `createApp` that inspects the HTTP `Host` header against allowed loopback addresses and port bindings, rejecting external or malicious domain resolutions with a `403 BAD_HOST` error.
-- Sources: `[packages/server/src/app.ts:159-172](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L159-L172)`
+An incoming request security middleware that inspects the HTTP `Host` header against allowed loopback addresses and port bindings, rejecting external or malicious domain resolutions with a `403 BAD_HOST` error.
+- Sources: [internal/server/server_test.go:171-173](https://github.com/reeper316099/Classpad/blob/main/internal/server/server_test.go#L171-L173)
 
-### app lock
-A security subsystem implemented by `LockService` that enforces optional AES-256-GCM encryption at rest utilizing `scrypt` key derivation, locking access to data collections until a valid passphrase is provided.
-- Sources: `[packages/server/src/app.ts:136-136](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L136-L136), [CHANGELOG.md:68-68](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L68-L68)`
+### app lock / 423 LOCKED
+A security subsystem that enforces optional AES-256-GCM encryption at rest utilizing `scrypt` key derivation, returning an HTTP `423 LOCKED` status code for collection endpoints until a valid passphrase is provided.
+- Sources: [internal/server/server_test.go:184-194](https://github.com/reeper316099/Classpad/blob/main/internal/server/server_test.go#L184-L194)
 
-### OPEN_WHEN_LOCKED
-A route exclusion set (`OPEN_WHEN_LOCKED`) defining API endpoints (such as `/api/v1/health`, `/api/v1/lock/status`, and `/api/v1/lock/unlock`) that remain accessible even when the application store is locked.
-- Sources: `[packages/server/src/app.ts:76-76](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L76-L76)`
+### CLASSPAD_SELFTEST
+An environment flag that starts the real desktop application hidden in automated CI pipelines to perform end-to-end checks across the bridge, in-process API, and event bus.
+- Sources: [docs/go-port/README.md:61-62](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L61-L62)
+
+### CLASSPAD_TEST_CLOCK
+An environment variable taking an RFC 3339 timestamp that pins the backend server's clock to a deterministic starting point for parity harness validations.
+- Sources: [cmd/classpad-server/main.go:39-47](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server/main.go#L39-L47), [scripts/api-parity.mjs:38-38](https://github.com/reeper316099/Classpad/blob/main/scripts/api-parity.mjs#L38)
+
+### API parity / golden
+A testing methodology where scripted sessions are executed against the Go server and compared against a compressed golden response record (`api-golden.json.gz`) to guarantee response-for-response behavioral identity with the reference server.
+- Sources: [scripts/api-parity.mjs:2-10](https://github.com/reeper316099/Classpad/blob/main/scripts/api-parity.mjs#L2-L10), [internal/server/testdata/api-golden.json.gz:1-1](https://github.com/reeper316099/Classpad/blob/main/internal/server/testdata/api-golden.json.gz#L1)
 
 ---
 ### Diagram: Natural Language Space to Code Entity Space (Security Subsystems)
@@ -97,99 +122,96 @@ graph TD
     subgraph NaturalLanguage["Natural Language Space"]
         PLT["Per-Launch Token"]
         DBG["DNS-Rebinding Guard"]
-        AL["App Lock Service"]
-        OWL["Open When Locked Routes"]
+        AL["App Lock / 423"]
+        TC["Test Clock"]
+        GC["Golden Parity"]
     end
 
     subgraph CodeEntity["Code Entity Space"]
-        APP["packages/server/src/app.ts:createApp"]
-        LOCK["packages/server/src/lock.ts:LockService"]
-        SET["packages/server/src/app.ts:OPEN_WHEN_LOCKED"]
-        ERR["packages/server/src/errors.ts:ApiError"]
+        MAIN["cmd/classpad-server/main.go"]
+        SERVER["internal/server/server.go"]
+        TEST["internal/server/server_test.go"]
+        PARITY["scripts/api-parity.mjs"]
     end
 
-    PLT --> APP
-    DBG --> APP
-    DBG --> ERR
-    AL --> LOCK
-    OWL --> SET
+    PLT --> MAIN
+    DBG --> TEST
+    AL --> TEST
+    TC --> MAIN
+    GC --> PARITY
 ```
-- Sources: `[packages/server/src/app.ts:76-172](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L76-L172), [CHANGELOG.md:68-68](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L68-L68)`
+Sources: [cmd/classpad-server/main.go:39-48](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server/main.go#L39-L48), [internal/server/server_test.go:171-194](https://github.com/reeper316099/Classpad/blob/main/internal/server/server_test.go#L171-L194), [scripts/api-parity.mjs:2-38](https://github.com/reeper316099/Classpad/blob/main/scripts/api-parity.mjs#L2-L38)
 
 ---
 
-## Grades & Academic Engine
+## 3. Academic & Grading Engine
 
-### exact-decimal engine
-The precision numeric computation library (`packages/grades`) built on arbitrary-precision arithmetic to calculate assignment weights, category scores, and GPA metrics without floating-point rounding errors.
-- Sources: `[packages/grades/src/index.ts:1-10](https://github.com/reeper316099/Classpad/blob/main/packages/grades/src/index.ts#L1-L10), [CHANGELOG.md:46-47](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L46-L47)`
+### ULID
+Universally Unique Lexicographically Sortable Identifier (`NewID()`), combining 48 bits of millisecond timestamp with 80 random bits encoded in Crockford base32 to maintain creation order in lists.
+- Sources: [internal/server/core.go:33-68](https://github.com/reeper316099/Classpad/blob/main/internal/server/core.go#L33-L68), [packages/shared/src/ids.ts:1-6](https://github.com/reeper316099/Classpad/blob/main/packages/shared/src/ids.ts#L1-L6)
 
-### what-if
-A speculative grade simulation feature allowing users to input hypothetical scores for uncompleted assignments via `/grades/what-if` without persisting changes to the underlying storage files.
-- Sources: `[packages/server/src/api.test.ts:159-164](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/api.test.ts#L159-L164)`
-
-### needed-score solver
-An algorithmic solver (`/grades/needed`) that computes the exact grade percentage or letter score required on remaining assignments to achieve a user-defined target grade.
-- Sources: `[packages/server/src/api.test.ts:165-168](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/api.test.ts#L165-L168)`
-
-### sensitivity
-An analytical breakdown metric that measures how heavily a specific assignment or category impacts the final course grade if its score shifts.
-- Sources: `[CHANGELOG.md:48-48](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L48-L48)`
+### Bus
+An in-memory event publishing system (`Bus`) that broadcasts metadata activity events (never note contents) to listeners and maintains a circular ring buffer of recent events.
+- Sources: [internal/server/core.go:121-175](https://github.com/reeper316099/Classpad/blob/main/internal/server/core.go#L121-L175)
 
 ### grading scheme modes
-Configurable strategies for computing class grades, supporting assignment-weights, category-weights, and raw points formulas.
-- Sources: `[CHANGELOG.md:46-47](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L46-L47)`
+Configurable computational strategies supported by the exact-decimal engine ([internal/grades](https://github.com/reeper316099/Classpad/blob/main/internal/grades)), including `assignment_weights`, `category_weights`, and raw points formulas.
+- Sources: [README.md:16-16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16), [docs/go-port/README.md:21-25](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L21-L25)
+
+### what-if
+A speculative grade simulation feature allowing users to input hypothetical scores for uncompleted assignments without persisting changes to underlying storage files.
+- Sources: [README.md:16-16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16)
+
+### needed-score solver
+An algorithmic solver that computes the exact grade percentage or letter score required on remaining assignments to achieve a user-defined target grade.
+- Sources: [README.md:16-16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16)
+
+### sensitivity
+An analytical breakdown metric measuring how heavily a specific assignment or category impacts the final course grade if its score shifts.
+- Sources: [README.md:16-16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16)
 
 ### honors level
 A modifier applied to course weighting schemes or GPA scale computations to account for advanced academic difficulty.
-- Sources: `[CHANGELOG.md:49-49](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L49-L49)`
+- Sources: [docs/ARCHITECTURE.md:58-60](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L58-L60)
 
-- Sources: `[packages/grades/src/index.ts:1-10](https://github.com/reeper316099/Classpad/blob/main/packages/grades/src/index.ts#L1-L10), [CHANGELOG.md:46-49](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L46-L49), [packages/server/src/api.test.ts:159-168](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/api.test.ts#L159-L168)`
+- Sources: [README.md:16-16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16), [internal/server/core.go:33-175](https://github.com/reeper316099/Classpad/blob/main/internal/server/core.go#L33-L175), [docs/go-port/README.md:21-25](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L21-L25)
 
 ---
 
-## Planner, Study & Editor Features
+## 4. Notes, Editor & Planner
 
-### cascade
-The relational deletion behavior where removing a parent entity (such as a `Semester` or `Class`) automatically deletes or unlinks dependent child records (such as `Assignments`) after taking an automatic backup.
-- Sources: `[packages/server/src/api.test.ts:129-136](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/api.test.ts#L129-L136)`
+### editor.wasm
+The core document model and command transaction engine ported from AppFlowy Editor into Go, compiled to WebAssembly, and loaded by the React frontend block editor.
+- Sources: [docs/go-port/README.md:14-20](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L14-L20), [docs/ARCHITECTURE.md:32-32](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L32)
 
-### SRS/cloze
-Spaced repetition system (SM-2 style algorithm) and cloze deletion parsing (`extractClozeCards`) that dynamically generates flashcard review items from markdown notes.
-- Sources: `[packages/server/src/app.ts:20-20](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L20-L20), [CHANGELOG.md:64-65](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L64-L65)`
-
-### urgency
-A computed planner metric evaluating deadlines, task priorities, and workload distribution to surface actionable items on the dashboard.
-- Sources: `[CHANGELOG.md:54-55](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L54-L55)`
+### block model
+A hierarchical document structure where notes consist of typed blocks (paragraphs, headers, toggles, tables) supporting commands, selections, and Markdown serialization.
+- Sources: [docs/go-port/README.md:19-20](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L19-L20), [docs/ARCHITECTURE.md:32-32](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L32)
 
 ### slash menu
-An interactive command palette triggered by typing `/` within the CodeMirror markdown editor, presenting block creation options (headings, lists, code blocks, math equations, tables).
-- Sources: `[CHANGELOG.md:13-13](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L13-L13)`
+An interactive command palette triggered by typing `/` within the editor, presenting block creation options such as headings, lists, code blocks, and math equations.
+- Sources: [README.md:17-17](https://github.com/reeper316099/Classpad/blob/main/README.md#L17)
 
-### toggle blocks
-Collapsible content blocks stored as portable HTML `<details>` elements within markdown files, supporting nested list items and headers.
-- Sources: `[CHANGELOG.md:20-20](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L20-L20)`
+### SRS / cloze
+Spaced repetition system (SM-2 style algorithm) and cloze deletion parsing that dynamically generates flashcard review items from markdown notes.
+- Sources: [README.md:18-20](https://github.com/reeper316099/Classpad/blob/main/README.md#L18-L20), [docs/ARCHITECTURE.md:27-27](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L27)
 
-- Sources: `[packages/server/src/app.ts:20-20](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L20-L20), [CHANGELOG.md:13-20](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L13-L20), [CHANGELOG.md:54-55](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L54-L55), [CHANGELOG.md:64-65](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L64-L65)`
+- Sources: [README.md:17-20](https://github.com/reeper316099/Classpad/blob/main/README.md#L17-L20), [docs/go-port/README.md:14-20](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L14-L20), [docs/ARCHITECTURE.md:27-32](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L27-L32)
 
 ---
 
-## Import, Sync & Quality Control
+## 5. Import, Sync & Quality Control
 
-### declarative plugin
-A zero-code integration method defined via a JSON schema file placed in the `plugins/` directory, used to instruct the importer service on mapping external CSV structures.
-- Sources: `[CHANGELOG.md:36-36](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L36-L36)`
+### cascade
+The relational deletion behavior where removing a parent entity (such as a `Semester` or `Class`) automatically deletes or unlinks dependent child records after taking an automatic backup.
+- Sources: [docs/ARCHITECTURE.md:40-41](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L40-L41)
 
-### previewId/strategy
-Parameters used by the `ImportService` pipeline to execute staged data imports with conflict resolution strategies and transaction previews before committing changes.
-- Sources: `[packages/server/src/app.ts:47-47](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L47-L47), [CHANGELOG.md:58-58](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L58-L58)`
+### importRef
+A manifest identifier associated with staged import preview items, enabling transaction rollbacks and complete undos of batch data imports.
+- Sources: [docs/ARCHITECTURE.md:47-48](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L47-L48)
 
-### SLACK
-Performance budget threshold limits enforced during automated test suites to ensure responsiveness under high-load fixture sets (e.g., 10,000 notes and 5,000 assignments).
-- Sources: `[CHANGELOG.md:74-74](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L74-L74)`
+### synthetic fixtures
+Generated fake data sets stored under [fixtures/synthetic](https://github.com/reeper316099/Classpad/blob/main/fixtures/synthetic) used by automated test suites and benchmark scripts to validate system behavior under realistic load without exposing private user data.
+- Sources: [README.md:58-61](https://github.com/reeper316099/Classpad/blob/main/README.md#L58-L61)
 
-### guard script
-A pre-commit validation script (`scripts/guard-private.mjs`) configured via `simple-git-hooks` to prevent unintended leakage of sensitive fixtures or private configurations.
-- Sources: `[package.json:21-21](https://github.com/reeper316099/Classpad/blob/main/package.json#L21-L21), [package.json:34-36](https://github.com/reeper316099/Classpad/blob/main/package.json#L34-L36)`
-
-- Sources: `[CHANGELOG.md:36-58](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L36-L58), [CHANGELOG.md:74-74](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L74-L74), [package.json:21-36](https://github.com/reeper316099/Classpad/blob/main/package.json#L21-L36), [packages/server/src/app.ts:47-47](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/app.ts#L47-L47)`
+- Sources: [README.md:58-61](https://github.com/reeper316099/Classpad/blob/main/README.md#L58-L61), [docs/ARCHITECTURE.md:40-48](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L40-L48)

@@ -5,137 +5,108 @@
 
 The following files were used as context for generating this wiki page:
 
+- [.github/workflows/release.yml](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/release.yml)
 - [CHANGELOG.md](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md)
 - [README.md](https://github.com/reeper316099/Classpad/blob/main/README.md)
-- [SECURITY.md](https://github.com/reeper316099/Classpad/blob/main/SECURITY.md)
-- [apps/desktop/src/main.ts](https://github.com/reeper316099/Classpad/blob/main/apps/desktop/src/main.ts)
-- [apps/desktop/src/preload.ts](https://github.com/reeper316099/Classpad/blob/main/apps/desktop/src/preload.ts)
-- [apps/web/src/lib/api.ts](https://github.com/reeper316099/Classpad/blob/main/apps/web/src/lib/api.ts)
+- [cmd/classpad-server/main.go](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server/main.go)
 - [docs/ARCHITECTURE.md](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md)
-- [packages/importers/src/index.ts](https://github.com/reeper316099/Classpad/blob/main/packages/importers/src/index.ts)
-- [packages/server/src/exportService.ts](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/exportService.ts)
-- [packages/server/src/importService.ts](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/importService.ts)
-- [packages/shared/src/index.ts](https://github.com/reeper316099/Classpad/blob/main/packages/shared/src/index.ts)
+- [docs/PACKAGING.md](https://github.com/reeper316099/Classpad/blob/main/docs/PACKAGING.md)
+- [docs/go-port/README.md](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md)
+- [internal/server/testdata/api-golden.json.gz](https://github.com/reeper316099/Classpad/blob/main/internal/server/testdata/api-golden.json.gz)
+- [packages/grades/FROZEN.md](https://github.com/reeper316099/Classpad/blob/main/packages/grades/FROZEN.md)
+- [packaging/linux/nfpm.yaml](https://github.com/reeper316099/Classpad/blob/main/packaging/linux/nfpm.yaml)
+- [scripts/package-desktop.mjs](https://github.com/reeper316099/Classpad/blob/main/scripts/package-desktop.mjs)
 
 </details>
 
 
 
 ## Purpose and Scope
-Classpad is a local-first, offline student workspace designed for managing classes, assignments, exact-decimal grade calculations, Markdown notes, and academic planners [README.md:1-5](https://github.com/reeper316099/Classpad/blob/main/README.md#L1-L5). The application operates entirely on the local machine with no network access, telemetry, accounts, or cloud synchronization [README.md:3-5](https://github.com/reeper316099/Classpad/blob/main/README.md#L3-L5). 
+
+Classpad is a calm, fast, open-source student workspace that runs entirely on the local machine: classes, assignments, an exact-decimal grade calculator, Markdown notes, and academic planners [README.md:1-5](https://github.com/reeper316099/Classpad/blob/main/README.md#L1-L5). The application is designed to be local-first and offline, with no accounts, no telemetry, and no network calls [README.md:3-5](https://github.com/reeper316099/Classpad/blob/main/README.md#L3-L5).
 
 This is a parent wiki page providing a high-level summary of the system architecture, monorepo layout, and architectural principles. Detailed documentation for specific subsystems is organized into child pages.
 
-For information on workspace setup, npm scripts, and development workflows, see [Getting Started & Development Workflow](1.1-Getting-Started-and-Development-Workflow). For details on package dependencies, Zod schemas, and shared types, see [Repository Structure & Shared Types](1.2-Repository-Structure-and-Shared-Types).
+For workspace setup, prerequisites, and development scripts, see [Getting Started & Development Workflow](1.1-Getting-Started-and-Development-Workflow). For details on monorepo organization, shared schemas, and Go schema mirrors, see [Repository Structure & Shared Types](1.2-Repository-Structure-and-Shared-Types). For background on the migration from Electron and TypeScript to Go, see [The Go Port: Migration from Electron/TypeScript](1.3-The-Go-Port-Migration-from-Electron-TypeScript).
 
 Sources: [README.md:1-5](https://github.com/reeper316099/Classpad/blob/main/README.md#L1-L5)
 
 ---
 
-## Monorepo Layout
+## Single-Process Go + Wails Architecture
 
-The codebase is structured as an npm workspaces monorepo containing pure domain packages, a Fastify server, an Electron desktop wrapper, and a React frontend application [README.md:46-53](https://github.com/reeper316099/Classpad/blob/main/README.md#L46-L53).
+Classpad is built as a single Go program, completely replacing the former Electron and Fastify stack [CHANGELOG.md:5-9](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L5-L9), [docs/go-port/README.md:3-6](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L3-L6). The desktop shell uses [Wails 3](https://v3.wails.io) to host the web interface within the operating system's native web view (WebKit on macOS, WebView2 on Windows, and WebKitGTK on Linux) [docs/ARCHITECTURE.md:3-5](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L5), [docs/go-port/README.md:3-5](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L3-L5). 
 
-### Diagram: System Architecture and Package Hierarchy
+The local HTTP API ([internal/server](https://github.com/reeper316099/Classpad/blob/main/internal/server)) runs directly in the same process, so requests from the web view route to the handler in-process without listening on an external network port [docs/ARCHITECTURE.md:3-13](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L13), [docs/PACKAGING.md:5-9](https://github.com/reeper316099/Classpad/blob/main/docs/PACKAGING.md#L5-L9).
+
+### Diagram: Single-Process Go + Wails Architecture
 
 ```mermaid
 graph TD
-  subgraph apps/desktop
-    Main["apps/desktop/src/main.ts"]
-    Preload["apps/desktop/src/preload.ts"]
+  subgraph DesktopShell["cmd/classpad (Wails)"]
+    Window["Native Window & Menu"]
+    Bridge["bridge.js (window.classpad)"]
   end
-  subgraph apps/web
-    Renderer["apps/web"]
+  subgraph WebFrontend["System Web View"]
+    ReactUI["React UI (apps/web)"]
   end
-  subgraph packages/server
-    FastifyServer["packages/server"]
+  subgraph GoBackend["In-Process Go Backend"]
+    HttpServer["internal/server (net/http)"]
+    JsonStore["internal/jsonstore"]
+    Grades["internal/grades"]
+    Importers["internal/importers"]
+    EditorWasm["internal/editor (WASM)"]
   end
-  subgraph packages/jsonstore
-    JsonStore["packages/jsonstore"]
-  end
-  subgraph packages/grades
-    GradesEngine["packages/grades"]
-  end
-  subgraph packages/importers
-    Importers["packages/importers"]
-  end
-  subgraph packages/shared
-    Shared["packages/shared"]
-  end
-  Renderer -->|"apiConfig()"| FastifyServer
-  Main -->|"startServer()"| FastifyServer
-  FastifyServer -->|"JsonStore"| JsonStore
-  FastifyServer -->|"computeGrade()"| GradesEngine
-  FastifyServer -->|"Importers"| Importers
-  FastifyServer --> Shared
-  GradesEngine --> Shared
+  Window -->|"Hosts"| ReactUI
+  ReactUI -->|"fetch() /api/v1"| HttpServer
+  Bridge -->|"Native Bridge API"| DesktopShell
+  HttpServer -->|"Data I/O"| JsonStore
+  HttpServer -->|"Decimal Math"| Grades
+  HttpServer -->|"Parsing"| Importers
+  ReactUI -->|"WASM Core"| EditorWasm
 ```
 
-Sources: [docs/ARCHITECTURE.md:6-32](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L6-L32), [README.md:46-53](https://github.com/reeper316099/Classpad/blob/main/README.md#L46-L53)
+Sources: [docs/ARCHITECTURE.md:3-19](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L19), [docs/go-port/README.md:3-15](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L3-L15)
 
-- `apps/desktop`: Electron main process configuration, window management, security lockdown, and native menu integration [docs/ARCHITECTURE.md:31](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L31).
-- `apps/web`: React 18 frontend utilizing Vite, TanStack Query, and Zustand state stores [docs/ARCHITECTURE.md:30](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L30).
-- `packages/server`: Local Fastify API server, repository management, search indexing, and synchronization services [docs/ARCHITECTURE.md:29](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L29).
-- `packages/jsonstore`: Standalone atomic JSON and Markdown storage engine supporting file locking, chokidar watching, migrations, backups, and AES-256-GCM encryption [docs/ARCHITECTURE.md:26](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L26).
-- `packages/grades`: Pure decimal arithmetic engine for calculating course grades, categorical weights, drop-lowest policies, and credit-weighted GPA [docs/ARCHITECTURE.md:25](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L25).
-- `packages/importers`: Pure parser functions converting Notion, CSV, ICS, and Markdown formats into structured `ImportPreview` drafts [docs/ARCHITECTURE.md:28](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L28).
-- `packages/shared`: Shared Zod validation schemas, TypeScript interfaces, enums, ULIDs, and SM-2 scheduling logic [docs/ARCHITECTURE.md:27](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L27).
-
-Sources: [docs/ARCHITECTURE.md:21-32](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L21-L32), [README.md:46-53](https://github.com/reeper316099/Classpad/blob/main/README.md#L46-L53)
+Sources: [docs/ARCHITECTURE.md:3-19](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L3-L19), [docs/go-port/README.md:3-15](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L3-L15)
 
 ---
 
-## Key Product Features
+## Repository Layout
 
-Classpad consolidates academic workflows into a single offline-capable interface:
-- **Exact-Decimal Grade Engine**: Supports assignment weights, category weights, points modes, drop-lowest policies, late penalties, and step-by-step calculation transparency [README.md:16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16).
-- **Live Markdown Note Editor**: A single live view supporting block commands via `/`, inline code, math equations via KaTeX, wiki links, backlinks, and PDF viewing [README.md:17](https://github.com/reeper316099/Classpad/blob/main/README.md#L17).
-- **Planner & Timetable**: Integrated calendar, task lists, workload heatmaps, study timers, and productivity statistics [README.md:18](https://github.com/reeper316099/Classpad/blob/main/README.md#L18).
-- **Data Interchange**: Importers for Notion exports, CSV gradebooks, ICS calendars, and JSON backups [README.md:19](https://github.com/reeper316099/Classpad/blob/main/README.md#L19).
-- **Optional Modules**: Toggleable modules including journals, contacts, activities, internships, admissions, budgets, and SRS flashcards [README.md:20](https://github.com/reeper316099/Classpad/blob/main/README.md#L20).
+The codebase is organized as a monorepo containing Go backend packages, a React frontend application, and frozen TypeScript reference packages [README.md:50-57](https://github.com/reeper316099/Classpad/blob/main/README.md#L50-L57), [docs/ARCHITECTURE.md:21-36](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L21-L36).
 
-Sources: [README.md:14-23](https://github.com/reeper316099/Classpad/blob/main/README.md#L14-L23)
+- [cmd/classpad](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad): The desktop application shell built with Wails 3, managing windows, menus, dialogs, and the API bridge [docs/ARCHITECTURE.md:31](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L31).
+- [cmd/classpad-server](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server): Standalone entrypoint for running the local HTTP API server [cmd/classpad-server/main.go:1-10](https://github.com/reeper316099/Classpad/blob/main/cmd/classpad-server/main.go#L1-L10).
+- [internal/server](https://github.com/reeper316099/Classpad/blob/main/internal/server): The local Go HTTP API implementing all routes, domain services, bearer authentication, and security guards [docs/ARCHITECTURE.md:36](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L36).
+- [internal/jsonstore](https://github.com/reeper316099/Classpad/blob/main/internal/jsonstore): Local-first atomic JSON and Markdown storage engine supporting file locking, encryption at rest (scrypt + AES-256-GCM), backups, and file watching [docs/ARCHITECTURE.md:34](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L34).
+- [internal/grades](https://github.com/reeper316099/Classpad/blob/main/internal/grades): Exact-decimal grade and GPA engine ported from TypeScript, guaranteeing parity on decimal arithmetic and step breakdowns [docs/ARCHITECTURE.md:33](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L33).
+- [internal/importers](https://github.com/reeper316099/Classpad/blob/main/internal/importers): Parsers for Notion exports, CSV gradebooks, ICS calendars, Markdown folders, and JSON backups [docs/ARCHITECTURE.md:35](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L35).
+- [internal/editor](https://github.com/reeper316099/Classpad/blob/main/internal/editor): Block-based note editor core written in Go and compiled to WebAssembly [docs/ARCHITECTURE.md:32](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L32).
+- [apps/web](https://github.com/reeper316099/Classpad/blob/main/apps/web): React 18 + Vite renderer application providing the user interface [docs/ARCHITECTURE.md:30](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L30).
+- `packages/*`: Frozen TypeScript reference implementations ([packages/grades](https://github.com/reeper316099/Classpad/blob/main/packages/grades), [packages/jsonstore](https://github.com/reeper316099/Classpad/blob/main/packages/jsonstore), [packages/importers](https://github.com/reeper316099/Classpad/blob/main/packages/importers), [packages/server](https://github.com/reeper316099/Classpad/blob/main/packages/server)) retained for verification and golden harness tests [docs/ARCHITECTURE.md:23-29](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L23-L29), [docs/go-port/README.md:63-64](https://github.com/reeper316099/Classpad/blob/main/docs/go-port/README.md#L63-L64).
+
+Sources: [docs/ARCHITECTURE.md:21-37](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L21-L37), [README.md:50-57](https://github.com/reeper316099/Classpad/blob/main/README.md#L50-L57)
 
 ---
 
-## Architectural Principles
+## Key Product Features and Principles
 
-The codebase enforces strict design constraints to guarantee data ownership, local performance, and security:
+Classpad unifies student productivity workflows under strict local-first and security guarantees:
+- **Grades You Can Trust**: Exact-decimal engine with multiple grading schemes, drop-lowest policies, late penalties, what-if override modeling, needed-score solvers, and step-by-step calculation breakdowns [README.md:16](https://github.com/reeper316099/Classpad/blob/main/README.md#L16).
+- **Live Markdown Note Editor**: Block-based editor modelled after AppFlowy, featuring `/` command menus, Markdown shortcuts, wiki links, backlinks, and equation rendering [CHANGELOG.md:31-36](https://github.com/reeper316099/Classpad/blob/main/CHANGELOG.md#L31-L36), [README.md:17](https://github.com/reeper316099/Classpad/blob/main/README.md#L17).
+- **Planner & Timetable**: Integrated calendar, class scheduling, task management, workload heatmaps, study timers, and flashcards with spaced repetition [README.md:18-20](https://github.com/reeper316099/Classpad/blob/main/README.md#L18-L20).
+- **Data Interchange & Importers**: Seamless import tools for Notion, CSV, ICS, and backups with preview and undo capabilities [README.md:19](https://github.com/reeper316099/Classpad/blob/main/README.md#L19).
+- **Architectural Principles**: The disk serves as the database with real-time file watching [docs/ARCHITECTURE.md:40-41](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L40-L41); API requests are local-only and protected by per-launch bearer tokens [docs/ARCHITECTURE.md:42-44](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L42-L44); numbers are explainable via structured steps [docs/ARCHITECTURE.md:48-49](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L48-L49); and strict Content Security Policies prevent any unapproved network requests [docs/ARCHITECTURE.md:50-51](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L50-L51).
 
-### Diagram: Runtime Client-Server IPC and Local-First Boundary
-
-```mermaid
-graph LR
-  subgraph Renderer Process
-    WebUI["apps/web"]
-    ApiModule["apps/web/src/lib/api.ts"]
-  end
-  subgraph Main Process
-    ElectronMain["apps/desktop/src/main.ts"]
-    PreloadBridge["apps/desktop/src/preload.ts"]
-  end
-  subgraph Local Server
-    FastifyRouter["packages/server/src/app.ts"]
-    ContextService["packages/server/src/context.ts"]
-  end
-  WebUI --> ApiModule
-  ApiModule -->|"Bearer Token /api/v1"| FastifyRouter
-  ElectronMain -->|"startServer()"| FastifyRouter
-  PreloadBridge -->|"ipcRenderer"| ElectronMain
-  FastifyRouter --> ContextService
-```
-
-Sources: [apps/desktop/src/main.ts:148-157](https://github.com/reeper316099/Classpad/blob/main/apps/desktop/src/main.ts#L148-L157), [apps/web/src/lib/api.ts:42-78](https://github.com/reeper316099/Classpad/blob/main/apps/web/src/lib/api.ts#L42-L78), [docs/ARCHITECTURE.md:6-12](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L6-L12)
-
-- **Local-First Persistence**: The disk serves as the primary database. Repositories maintain in-memory maps while writing directly to structured files through `packages/jsonstore` [docs/ARCHITECTURE.md:35-36](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L35-L36).
-- **Security Isolation**: The local Fastify server binds exclusively to the loopback interface, protected by a cryptographically random per-launch bearer token and a strict Content Security Policy [SECURITY.md:17-20](https://github.com/reeper316099/Classpad/blob/main/SECURITY.md#L17-L20). The Electron renderer runs inside a sandboxed context without direct Node.js integration [SECURITY.md:21-22](https://github.com/reeper316099/Classpad/blob/main/SECURITY.md#L21-L22).
-- **Explainable Computation**: Pure business logic modules (such as `packages/grades`) separate calculation engines from UI rendering, outputting step-by-step breakdown objects [docs/ARCHITECTURE.md:25,44](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md:25,44).
-
-Sources: [docs/ARCHITECTURE.md:33-46](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L33-L46), [SECURITY.md:17-24](https://github.com/reeper316099/Classpad/blob/main/SECURITY.md#L17-L24)
+Sources: [README.md:14-23](https://github.com/reeper316099/Classpad/blob/main/README.md#L14-L23), [docs/ARCHITECTURE.md:38-51](https://github.com/reeper316099/Classpad/blob/main/docs/ARCHITECTURE.md#L38-L51)
 
 ---
 
 ## Child Pages
 
-- [Getting Started & Development Workflow](1.1-Getting-Started-and-Development-Workflow)
-- [Repository Structure & Shared Types](1.2-Repository-Structure-and-Shared-Types)
+- [Getting Started & Development Workflow](1.1-Getting-Started-and-Development-Workflow) — Prerequisites, workspace scripts, and dev tooling configs.
+- [Repository Structure & Shared Types](1.2-Repository-Structure-and-Shared-Types) — Monorepo layout, Go and TS packages, and shared schemas.
+- [The Go Port: Migration from Electron/TypeScript](1.3-The-Go-Port-Migration-from-Electron-TypeScript) — Architectural transition from Electron+Fastify to a single Go binary.
+
+---

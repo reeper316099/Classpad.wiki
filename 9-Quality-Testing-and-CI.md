@@ -5,111 +5,104 @@
 
 The following files were used as context for generating this wiki page:
 
-- [.gitattributes](https://github.com/reeper316099/Classpad/blob/main/.gitattributes)
 - [.github/workflows/ci.yml](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml)
-- [.github/workflows/release.yml](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/release.yml)
-- [packages/server/src/perf.perf.test.ts](https://github.com/reeper316099/Classpad/blob/main/packages/server/src/perf.perf.test.ts)
+- [CONTRIBUTING.md](https://github.com/reeper316099/Classpad/blob/main/CONTRIBUTING.md)
+- [package.json](https://github.com/reeper316099/Classpad/blob/main/package.json)
+- [scripts/build-desktop.mjs](https://github.com/reeper316099/Classpad/blob/main/scripts/build-desktop.mjs)
+- [tsconfig.json](https://github.com/reeper316099/Classpad/blob/main/tsconfig.json)
+- [vitest.config.ts](https://github.com/reeper316099/Classpad/blob/main/vitest.config.ts)
 
 </details>
 
 
 
 ## Purpose and Scope
-This page provides an overview of the testing strategy, performance validation frameworks, continuous integration pipelines, and release automation for the Classpad workspace. Classpad employs a multi-layered testing pyramid spanning unit tests, integration tests, end-to-end Electron simulations, performance regression guards, and cross-platform CI workflows. 
+This page provides a high-level overview of the dual-stack testing strategy, parity validation harnesses, end-to-end automation, and continuous integration pipelines for Classpad. Classpad combines a robust Go backend (handling persistence, the grading engine, importers, note editor core, and server APIs) with a TypeScript/React frontend and node-based scripts. Quality assurance spans Go test suites, Vitest frontend suites, automated API parity harnesses against frozen reference recordings, Playwright end-to-end simulations, and cross-platform GitHub Actions runners.
 
-For deep technical details on individual test implementations, consult the child pages:
-- [Unit & Integration Tests](9.1-Unit-and-Integration-Tests)
-- [End-to-End Tests (Playwright + Electron)](9.2-End-to-End-Tests-Playwright-Electron)
-- [Performance Budgets, CI Pipelines & Scripts](9.3-Performance-Budgets-CI-Pipelines-and-Scripts)
+For deep technical details, consult the child pages:
+- [Go & TypeScript Unit Tests](9.1-Go-and-TypeScript-Unit-Tests)
+- [Parity Harnesses (API, Schema, Search, JSONStore)](9.2-Parity-Harnesses-API-Schema-Search-JSONStore)
+- [End-to-End Tests (Playwright)](9.3-End-to-End-Tests-Playwright)
+- [Performance, CI Pipelines & Scripts](9.4-Performance-CI-Pipelines-and-Scripts)
 
 ---
 
-## Testing Strategy Overview
-The quality assurance architecture is divided into distinct execution tiers, ensuring fast feedback during local development and robust validation across operating system targets in automated runners. 
+## Dual-Stack Testing Architecture
+Classpad's test strategy bridges Go and Node ecosystems. Core services, persistence, grading math, and importers are implemented in Go and verified via native `go test` suites [.github/workflows/ci.yml:34-36](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L34-L36). The web interface, shared schema definitions, and validation scripts run on Node.js using Vitest [vitest.config.ts:10-14](https://github.com/reeper316099/Classpad/blob/main/vitest.config.ts#L10-L14). Because the Go port replaces earlier TypeScript backend packages (`grades`, `jsonstore`, `importers`, `server`), those legacy packages are marked as `FROZEN` in the test runner configuration [vitest.config.ts:3-6](https://github.com/reeper316099/Classpad/blob/main/vitest.config.ts#L3-L6), serving as reference implementations checked via parity harnesses.
 
 ```mermaid
 graph TD
-    subgraph "Testing & CI Architecture"
-        A["Unit & Integration" \n "packages/server/src/*" \n "packages/jsonstore/*"] --> B["Performance Budgets" \n "perf.perf.test.ts"]
-        B --> C["End-to-End Tests" \n "Playwright + Electron"]
-        C --> D["CI Workflows" \n "ci.yml & release.yml"]
+    subgraph "Dual-Stack Testing Space"
+        A["Go Core<br/>internal/* & cmd/*"] -->|"go test ./cmd/... ./internal/..."| B["Go Test Runners<br/>.github/workflows/ci.yml:34-36"]
+        C["Node/TS Workspace<br/>apps/web & packages/*"] -->|"vitest"| D["Vitest Runner<br/>vitest.config.ts:10-21"]
+        B --> E["Parity & E2E Suites<br/>api-parity.mjs & Playwright"]
+        D --> E
     end
 ```
-*Diagram: High-level testing flow mapping logical tiers to verification modules.*
+*Diagram: Dual-stack testing architecture dividing Go and Node test domains before convergence in parity and E2E suites.*
 
 **Sources:**
-- `packages/server/src/perf.perf.test.ts:1-110`
-- `.github/workflows/ci.yml:1-60`
+- [.github/workflows/ci.yml:31-36](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L31-L36)
+- [vitest.config.ts:1-22](https://github.com/reeper316099/Classpad/blob/main/vitest.config.ts#L1-L22)
 
 ---
 
-## Unit & Integration Tests
-Unit and integration tests validate foundational primitives, Zod validation schemas [1.2], state stores, API request routes, and disk persistence invariants. Tests execute via `vitest` across all monorepo packages.
+## Go & TypeScript Unit Tests
+Unit testing validates foundational components across both runtime stacks. Go packages are tested natively (`go test ./cmd/... ./internal/...`), covering storage invariants, parsing logic, and the grades engine [CONTRIBUTING.md:8](https://github.com/reeper316099/Classpad/blob/main/CONTRIBUTING.md#L8). Concurrently, Vitest runs unit and component tests for the frontend workspace while explicitly excluding frozen TypeScript backend packages (`grades`, `jsonstore`, `importers`, `server`) [vitest.config.ts:3-15](https://github.com/reeper316099/Classpad/blob/main/vitest.config.ts#L3-L15).
 
-For detailed configurations, Fastify injection testing patterns, and store isolation strategies, see [Unit & Integration Tests (#9.1)](https://github.com/reeper316099/Classpad/blob/main/../9.1).
+For detailed configuration of Go test suites, test flags, and Vitest workspace exclusions, see [Go & TypeScript Unit Tests](9.1-Go-and-TypeScript-Unit-Tests).
 
 **Sources:**
-- `packages/server/src/perf.perf.test.ts:4-23`
+- [package.json:18-19](https://github.com/reeper316099/Classpad/blob/main/package.json#L18-L19)
+- [vitest.config.ts:3-15](https://github.com/reeper316099/Classpad/blob/main/vitest.config.ts#L3-L15)
+- [.github/workflows/ci.yml:34-36](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L34-L36)
 
 ---
 
-## End-to-End Tests (Playwright + Electron)
-End-to-end verification uses Playwright coupled with an instrumented Electron launch harness. Tests operate against an isolated data directory (`CLASSPAD_DATA_DIR`) to verify security controls, window management, markdown note workflows, grade computation interfaces, and synthetic fixture states.
+## Parity Harnesses (API, Schema, Search, JSONStore)
+To ensure the Go port matches the functional behavior of the original TypeScript reference architecture, Classpad uses automated parity harnesses [CONTRIBUTING.md:11-14](https://github.com/reeper316099/Classpad/blob/main/CONTRIBUTING.md#L11-L14). Scripts like [scripts/api-parity.mjs](https://github.com/reeper316099/Classpad/blob/main/scripts/api-parity.mjs) test the built Go server against recorded golden JSON responses [CONTRIBUTING.md:11-14](https://github.com/reeper316099/Classpad/blob/main/CONTRIBUTING.md#L11-L14), [.github/workflows/ci.yml:44-48](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L44-L48). Determinism across runs is enforced using clock mocking variables such as `CLASSPAD_TEST_CLOCK` [CONTRIBUTING.md:11-14](https://github.com/reeper316099/Classpad/blob/main/CONTRIBUTING.md#L11-L14).
 
-For information on launcher setup, synthetic fixtures, and test specifications, see [End-to-End Tests (Playwright + Electron) (#9.2)](https://github.com/reeper316099/Classpad/blob/main/../9.2).
+For details on golden recording normalization, schema parity, and updating golden fixtures, see [Parity Harnesses (API, Schema, Search, JSONStore)](9.2-Parity-Harnesses-API-Schema-Search-JSONStore).
 
 **Sources:**
-- `.github/workflows/ci.yml:33-60`
+- [CONTRIBUTING.md:11-14](https://github.com/reeper316099/Classpad/blob/main/CONTRIBUTING.md#L11-L14)
+- [.github/workflows/ci.yml:44-48](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L44-L48)
 
 ---
 
-## Performance Budgets, CI Pipelines & Scripts
-Classpad enforces strict performance budgets against realistic stress datasets (10,000 notes and 5,000 assignments) to prevent regression in startup time, full-text search speed, and grade re-computation latency [packages/server/src/perf.perf.test.ts:7-11].
+## End-to-End Tests (Playwright)
+End-to-end testing verifies the integrated desktop application and web renderer using Playwright [package.json:28](https://github.com/reeper316099/Classpad/blob/main/package.json#L28), [.github/workflows/ci.yml:83-92](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L83-L92). Before running browser-based tests, the desktop application undergoes an automated self-test routine via an isolated data directory (`CLASSPAD_DATA_DIR`) and the `CLASSPAD_SELFTEST=1` environment flag [.github/workflows/ci.yml:74-80](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L74-L80). Playwright projects target Chromium (acting as WebView2 on Windows) and WebKit (on macOS/Linux) [.github/workflows/ci.yml:81-92](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L81-L92).
 
-### Performance Regression Suites
-Performance thresholds are measured against stress conditions and adjusted via a `SLACK` environmental multiplier to account for runner variations in CI environments [packages/server/src/perf.perf.test.ts:8-10]:
+For information on launcher harness configuration, accessibility checks (`axe-core`), and test specifications, see [End-to-End Tests (Playwright)](9.3-End-to-End-Tests-Playwright).
+
+**Sources:**
+- [package.json:28](https://github.com/reeper316099/Classpad/blob/main/package.json#L28)
+- [.github/workflows/ci.yml:54-100](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L54-L100)
+
+---
+
+## Performance, CI Pipelines & Scripts
+Automated workflows on GitHub Actions ([.github/workflows/ci.yml](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml)) enforce code health across Linux, macOS, and Windows matrix runners [.github/workflows/ci.yml:11-17](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L11-L17). The CI pipeline executes repository guard checks (`npm run guard -- --all`), linter checks, type checking, Go formatting and vetting, Go tests, WebAssembly compilation checks, API parity checks, and Vitest test suites [.github/workflows/ci.yml:25-52](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L25-L52). Release pipelines similarly build cross-platform desktop installers upon version tag pushes [package.json:27](https://github.com/reeper316099/Classpad/blob/main/package.json#L27).
 
 ```mermaid
 graph TD
-    subgraph "Performance Evaluation Space"
-        P1["createApp" \n "packages/server/src/app.js"] --> P2["Startup Budget < 3000ms * SLACK" \n "perf.perf.test.ts:91-93"]
-        P1 --> P3["Search Index < 50ms * SLACK" \n "perf.perf.test.ts:94-101"]
-        P1 --> P4["Grade Recomputation < 250ms * SLACK" \n "perf.perf.test.ts:102-108"]
+    subgraph "CI Pipeline Workflow Space"
+        CI1["ci.yml Trigger<br/>Push / Pull Request"] --> CI2["Matrix OS Runners<br/>ubuntu, macos, windows"]
+        CI2 --> CI3["Guards & Linters<br/>npm run guard -- --all"]
+        CI3 --> CI4["Go Vet & Go Test<br/>go test ./cmd/... ./internal/..."]
+        CI4 --> CI5["API Parity & Vitest<br/>api-parity.mjs & npm test"]
+        CI5 --> CI6["E2E & Desktop Self-Test<br/>CLASSPAD_SELFTEST=1"]
     end
 ```
-*Diagram: Mapping performance criteria to validation functions in `perf.perf.test.ts`.*
+*Diagram: CI pipeline stages executing validation checks across OS matrix runners.*
 
 **Sources:**
-- `packages/server/src/perf.perf.test.ts:1-110`
+- [.github/workflows/ci.yml:1-100](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L1-L100)
+- [package.json:14-30](https://github.com/reeper316099/Classpad/blob/main/package.json#L14-L30)
 
-### CI and Release Workflows
-Automated validation runs on GitHub Actions across Linux (`ubuntu-latest`), macOS (`macos-latest`), and Windows (`windows-latest`) [`.github/workflows/ci.yml:16-18`]. The standard pull request pipeline performs dependency installation, guard checks, linting, typechecking, unit tests, and performance suites [`.github/workflows/ci.yml:23-28`]. 
-
-Release pipelines build unsigned installers (`.dmg`, `.exe`, `.AppImage`, `.deb`, `.rpm`) upon tag pushes matching `v*` [`.github/workflows/release.yml:6-7`, `38-51`].
-
-```mermaid
-graph TD
-    subgraph "CI & Release Pipelines"
-        C1["ci.yml" \n "Matrix: ubuntu, macos, windows"] --> C2["npm run guard -- --all"]
-        C2 --> C3["npm test & npm run test:perf"]
-        C3 --> C4["e2e Job (Playwright)" \n "ci.yml:33-60"]
-        R1["release.yml" \n "Trigger: tag v*"] --> R2["desktop:dist" \n "release.yml:39"]
-        R2 --> R3["Upload Artifacts" \n "release.yml:42-51"]
-    end
-```
-*Diagram: CI and Release workflow topology linking GitHub Action runners to build tasks.*
+For deep technical details on benchmark scripts, CI configuration matrix parameters, and synthetic fixture policies, see [Performance, CI Pipelines & Scripts](9.4-Performance-CI-Pipelines-and-Scripts).
 
 **Sources:**
-- `.github/workflows/ci.yml:1-60`
-- `.github/workflows/release.yml:1-77`
+- [.github/workflows/ci.yml:1-100](https://github.com/reeper316099/Classpad/blob/main/.github/workflows/ci.yml#L1-L100)
 
-### Git Attributes & Line Endings
-To ensure consistent linting and test execution behavior across diverse host operating systems, repository text normalization is enforced via `.gitattributes` [`.gitattributes:1-2`]:
-
-```
-* text=auto eol=lf
-```
-**Sources:**
-- `.gitattributes:1-9`
-
-For comprehensive details on performance scripts, build parameters, and release tooling, see [Performance Budgets, CI Pipelines & Scripts (#9.3)](https://github.com/reeper316099/Classpad/blob/main/../9.3).
+---
